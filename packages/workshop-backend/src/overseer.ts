@@ -519,11 +519,13 @@ type ExternalMessageRecord = {
 } & (
   | {
       status: "waiting";
-      chatGatewayRpcTarget: NativeRpcStub<ChatGatewayRpcTarget>;
+      chatGatewayRpcTarget?: NativeRpcStub<ChatGatewayRpcTarget>;
+      callbackUrl?: string;
     }
   | {
       status: "ready";
-      chatGatewayRpcTarget: NativeRpcStub<ChatGatewayRpcTarget>;
+      chatGatewayRpcTarget?: NativeRpcStub<ChatGatewayRpcTarget>;
+      callbackUrl?: string;
       responseText: string;
     }
   | {
@@ -534,7 +536,8 @@ type ExternalMessageRecord = {
 
 type ExternalMessageResponseTargetRegistration = {
   idempotencyKey: string;
-  chatGatewayRpcTarget: NativeRpcStub<ChatGatewayRpcTarget>;
+  chatGatewayRpcTarget?: NativeRpcStub<ChatGatewayRpcTarget>;
+  callbackUrl?: string;
 };
 
 type ExternalMessageResponseTargetRegistrationDecision =
@@ -551,7 +554,8 @@ type ExternalMessageSubmitInput = {
   externalChatKey: string;
   idempotencyKey: string;
   prompt: string;
-  chatGatewayRpcTarget: NativeRpcStub<ChatGatewayRpcTarget>;
+  chatGatewayRpcTarget?: NativeRpcStub<ChatGatewayRpcTarget>;
+  callbackUrl?: string;
   title: string;
 };
 
@@ -1239,7 +1243,7 @@ class OverseerImpl implements AgentHooks {
   #deleteExternalMessageResponseDeliveryRecord(record: ExternalMessageRecord): void {
     this.storage.gadgetResponseDeliveries.delete(record.idempotencyKey);
     if (record.status !== "delivered") {
-      record.chatGatewayRpcTarget[Symbol.dispose]();
+      record.chatGatewayRpcTarget?.[Symbol.dispose]();
     }
   }
 
@@ -3458,6 +3462,7 @@ class OverseerImpl implements AgentHooks {
           chatId,
           promptSequence,
           responseTargetRegistration.chatGatewayRpcTarget,
+          responseTargetRegistration.callbackUrl,
         );
       }
       if (externalChatKey) {
@@ -3536,6 +3541,7 @@ class OverseerImpl implements AgentHooks {
           chatId,
           promptSequence,
           responseTargetRegistration.chatGatewayRpcTarget,
+          responseTargetRegistration.callbackUrl,
         );
       }
     });
@@ -3557,27 +3563,35 @@ class OverseerImpl implements AgentHooks {
     idempotencyKey: string,
     chatId: number,
     promptSequence: number,
-    chatGatewayRpcTarget: NativeRpcStub<ChatGatewayRpcTarget>,
+    chatGatewayRpcTarget: NativeRpcStub<ChatGatewayRpcTarget> | undefined,
+    callbackUrl: string | undefined,
   ): void {
     if (this.storage.gadgetResponseDeliveries.undeliveredByChatId.get(chatId)) {
       throw new Error("This chat already has an undelivered workspace response target.");
     }
-    let original = chatGatewayRpcTarget;
-    chatGatewayRpcTarget = chatGatewayRpcTarget.dup();
-    // Dispose the original stub so the RPC call that delivered it can complete. The duped stub
-    // survives independently and is stored below for later response delivery.
-    original[Symbol.dispose]();
+    // callbackUrl-based delivery avoids holding a live cross-Worker RPC stub for the lifetime of
+    // the agent turn: some gateways can't keep such a stub alive without hanging their own
+    // originating request (the RPC system keeps a call open as long as any stub from it is
+    // alive, including the source Worker's own end). An HTTP POST has no such lifetime coupling.
+    if (chatGatewayRpcTarget) {
+      let original = chatGatewayRpcTarget;
+      chatGatewayRpcTarget = chatGatewayRpcTarget.dup();
+      // Dispose the original stub so the RPC call that delivered it can complete. The duped stub
+      // survives independently and is stored below for later response delivery.
+      original[Symbol.dispose]();
+    }
     try {
       this.storage.gadgetResponseDeliveries.put({
         idempotencyKey,
         chatId,
         promptSequence,
         chatGatewayRpcTarget,
+        callbackUrl,
         createdAt: Date.now(),
         status: "waiting",
       });
     } catch (err) {
-      chatGatewayRpcTarget[Symbol.dispose]();
+      chatGatewayRpcTarget?.[Symbol.dispose]();
       throw err;
     }
   }
@@ -3647,9 +3661,22 @@ class OverseerImpl implements AgentHooks {
     if (record.status !== "ready") return;
 
     try {
-      await record.chatGatewayRpcTarget.onGadgetResponse({
-        text: record.responseText,
-      });
+      if (record.callbackUrl) {
+        // HTTP callback path: avoids holding a live cross-Worker RPC stub for the lifetime of the
+        // agent turn, which some gateways can't do without hanging their own originating request.
+        let response = await fetch(record.callbackUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: record.responseText }),
+        });
+        if (!response.ok) {
+          throw new Error(`Callback URL responded with status ${response.status}`);
+        }
+      } else if (record.chatGatewayRpcTarget) {
+        await record.chatGatewayRpcTarget.onGadgetResponse({
+          text: record.responseText,
+        });
+      }
     } catch (err) {
       this.logger.error("failed to deliver external message response", {
         event: "external.message.response.delivery.failed",
@@ -3666,7 +3693,7 @@ class OverseerImpl implements AgentHooks {
       createdAt: record.createdAt,
       deliveredAt: Date.now(),
     });
-    record.chatGatewayRpcTarget[Symbol.dispose]();
+    record.chatGatewayRpcTarget?.[Symbol.dispose]();
   }
 
   async deliverReadyExternalMessageResponses(): Promise<void> {
@@ -6577,6 +6604,7 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
     let responseTargetRegistration: ExternalMessageResponseTargetRegistration = {
       idempotencyKey: input.idempotencyKey,
       chatGatewayRpcTarget: input.chatGatewayRpcTarget,
+      callbackUrl: input.callbackUrl,
     };
     let chatId: number;
     if (externalChat) {

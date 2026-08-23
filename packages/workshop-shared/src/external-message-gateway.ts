@@ -30,7 +30,12 @@ export type SubmitExternalMessageInput = {
   // User text sent to Gadgets.
   prompt: string;
   // Persistent target invoked when the Gadget response is ready.
-  chatGatewayRpcTarget: RpcStub<ChatGatewayRpcTarget>;
+  // Either this or callbackUrl must be provided.
+  chatGatewayRpcTarget?: RpcStub<ChatGatewayRpcTarget>;
+  // Alternative to chatGatewayRpcTarget: a URL that the backend POSTs the response to.
+  // Used by gateways that can't hold a live RPC stub (e.g. cross-Worker callbacks that hang).
+  // The POST body is JSON: {"text": "response text"}.
+  callbackUrl?: string;
 };
 
 /** Submission result returned by the backend gateway. */
