@@ -120,6 +120,12 @@ Costs still apply: public tables are large and the queries bill the user's proje
 100 GB `maximumBytesBilled` cap and the mandatory dry-run gate apply exactly as they do to a
 private connection, and each observation reports the billing project and the estimated bytes.
 
+For a *private* BigQuery connection, note that collaborator verification currently checks dataset
+**metadata** access (`datasets.get`) for each dataset the workspace has read — not table *data*
+access, and not row-level security or column policy tags. A collaborator admitted as an observer
+may therefore see query results they could not have run themselves. This is a known, accepted
+limitation.
+
 The two types use distinct synthetic resource URLs:
 
 ```
