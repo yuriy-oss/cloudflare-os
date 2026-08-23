@@ -3667,7 +3667,9 @@ class OverseerImpl implements AgentHooks {
         let response = await fetch(record.callbackUrl, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: record.responseText }),
+          // idempotencyKey lets the gateway dedupe: this delivery is at-least-once (a retry after
+          // a transient failure, or a race with the periodic retry alarm, can fire twice).
+          body: JSON.stringify({ text: record.responseText, idempotencyKey: record.idempotencyKey }),
         });
         if (!response.ok) {
           throw new Error(`Callback URL responded with status ${response.status}`);
