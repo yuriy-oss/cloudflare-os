@@ -3562,7 +3562,11 @@ class OverseerImpl implements AgentHooks {
     if (this.storage.gadgetResponseDeliveries.undeliveredByChatId.get(chatId)) {
       throw new Error("This chat already has an undelivered workspace response target.");
     }
+    let original = chatGatewayRpcTarget;
     chatGatewayRpcTarget = chatGatewayRpcTarget.dup();
+    // Dispose the original stub so the RPC call that delivered it can complete. The duped stub
+    // survives independently and is stored below for later response delivery.
+    original[Symbol.dispose]();
     try {
       this.storage.gadgetResponseDeliveries.put({
         idempotencyKey,
