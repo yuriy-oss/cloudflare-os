@@ -1,0 +1,19 @@
+packages/workshop-backend/src/overseer.ts
+  s_3653724ffb8a03::t_0ca79cb2d66bd9 6576-6586
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "9dbba8f5f1422e32e153ef0b019cfe52d09c6aff",
+  "prompts": {},
+  "sessions": {
+    "s_3653724ffb8a03": {
+      "agent_id": {
+        "tool": "windsurf",
+        "id": "generated-barn",
+        "model": "unknown"
+      },
+      "human_author": "yuriykhramov <yuriykhramov@cloudflare.com>"
+    }
+  }
+}
