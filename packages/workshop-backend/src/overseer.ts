@@ -556,6 +556,7 @@ type ExternalMessageSubmitInput = {
   prompt: string;
   chatGatewayRpcTarget?: NativeRpcStub<ChatGatewayRpcTarget>;
   callbackUrl?: string;
+  preferredModelId?: string;
   title: string;
 };
 
@@ -6598,7 +6599,7 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
     }
 
     // Resolve the caller's profile and model.
-    let userContext = await caller.getExternalMessageChatContext(modelId);
+    let userContext = await caller.getExternalMessageChatContext(modelId, input.preferredModelId);
 
     // The caller must have an available agent model.
     let aiModel = userContext.aiModel;

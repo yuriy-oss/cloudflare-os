@@ -36,6 +36,11 @@ export type SubmitExternalMessageInput = {
   // Used by gateways that can't hold a live RPC stub (e.g. cross-Worker callbacks that hang).
   // The POST body is JSON: {"text": "response text"}.
   callbackUrl?: string;
+  // If set and present in the caller's model list, this model is used instead of the chat's
+  // existing model or the caller's account-wide preferred model — e.g. so a gateway can pin its
+  // conversations to a specific model regardless of what the user's other chats use, or recover a
+  // chat that got stuck on a model whose provider quota ran out.
+  preferredModelId?: string;
 };
 
 /** Submission result returned by the backend gateway. */

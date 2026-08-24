@@ -34,6 +34,7 @@ export class ExternalMessageGateway extends WorkerEntrypoint<Cloudflare.Env, Ext
       prompt: input.prompt,
       chatGatewayRpcTarget: input.chatGatewayRpcTarget,
       callbackUrl: input.callbackUrl,
+      preferredModelId: input.preferredModelId,
       title: input.gadgetTitle,
     });
   }

@@ -696,10 +696,18 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
     return result;
   }
 
-  async getExternalMessageChatContext(existingChatModelId: string | null): Promise<UserChatContext> {
+  // preferredModelId, if given and present in the caller's model list, wins over everything else
+  // — including the chat's own existing model. This lets a gateway pin its conversations to a
+  // specific model (e.g. one it knows has quota) regardless of the account-wide preferred model,
+  // and recover a chat that got stuck on a model whose provider quota ran out.
+  async getExternalMessageChatContext(
+    existingChatModelId: string | null, preferredModelId?: string | null,
+  ): Promise<UserChatContext> {
     let models = await this.listModels();
-    // Prefer the existing chat's model, then the user's preferred model, then the first available model.
-    let selectedModel = models.find(model => model.id === existingChatModelId)
+    // Prefer the gateway's requested model, then the existing chat's model, then the user's
+    // account-wide preferred model, then the first available model.
+    let selectedModel = (preferredModelId ? models.find(model => model.id === preferredModelId) : undefined)
+      ?? models.find(model => model.id === existingChatModelId)
       ?? models.find(model => model.id === this.storage.preferredModel.get())
       ?? models[0];
 
