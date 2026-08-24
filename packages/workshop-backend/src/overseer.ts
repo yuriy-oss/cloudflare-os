@@ -6573,6 +6573,17 @@ export class OverseerDurableObject extends DurableObject<Cloudflare.Env> {
       this.impl.storage.ownerRegistrationPending.put(false);
     }
 
+    // Normally done by open() before any agent turn — a workspace created or first used via an
+    // external message gateway never goes through open(), so without this the owner's ambient
+    // gatekeepers (e.g. Personal Context) would never get wired into this workspace and every
+    // external-only workspace would look like it has no access to them. Idempotent and
+    // best-effort, matching open()'s treatment (see ensureAmbientCapsules's doc comment).
+    await this.impl.ensureAmbientCapsules().catch((err) => {
+      this.impl.logger.error("failed to ensure singleton gatekeeper capsules", {
+        event: "singleton.capsules.ensure.failed", error: err,
+      });
+    });
+
     // Find the external conversation's chat if it exists.
     let externalChat = this.#getExternalChat(input.externalChatKey);
     let modelId = null;
